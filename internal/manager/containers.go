@@ -73,7 +73,28 @@ func (m *ContainerAggregator) GetContainerDetail(ctx context.Context, id, nodeNa
 	}
 
 	detail.Node = nodeName
+	detail.Secrets = m.resolveContainerSecrets(ctx, detail.Labels)
 	return detail, nil
+}
+
+// resolveContainerSecrets resolves Swarm secret references for a container from
+// its originating Swarm task (or service spec fallback) on the manager node.
+func (m *ContainerAggregator) resolveContainerSecrets(ctx context.Context, labels map[string]string) []api.SecretRef {
+	if taskID := labels["com.docker.swarm.task.id"]; taskID != "" {
+		if task, _, err := m.docker.TaskInspectWithRaw(ctx, taskID); err == nil && task.Spec.ContainerSpec != nil {
+			if len(task.Spec.ContainerSpec.Secrets) > 0 {
+				return extractSecretRefs(task.Spec.ContainerSpec.Secrets)
+			}
+		}
+	}
+	if serviceID := labels["com.docker.swarm.service.id"]; serviceID != "" {
+		if svc, _, err := m.docker.ServiceInspectWithRaw(ctx, serviceID, types.ServiceInspectOptions{InsertDefaults: true}); err == nil {
+			if svc.Spec.TaskTemplate.ContainerSpec != nil {
+				return extractSecretRefs(svc.Spec.TaskTemplate.ContainerSpec.Secrets)
+			}
+		}
+	}
+	return make([]api.SecretRef, 0)
 }
 
 func (m *ContainerAggregator) getAgentIP(ctx context.Context, nodeName string) (string, error) {

@@ -123,6 +123,14 @@ type ContainerDetail struct {
 	Mounts  []Mount           `json:"mounts"`
 	Network []string          `json:"networks"`
 	Ports   []Port            `json:"ports"`
+	Secrets []SecretRef       `json:"secrets"`
+}
+
+// SecretRef represents a Docker Swarm secret reference mounted into a service or container.
+type SecretRef struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Target string `json:"target"`
 }
 
 type Mount struct {

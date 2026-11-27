@@ -2,6 +2,7 @@ package manager
 
 import (
 	"context"
+	"strings"
 
 	"github.com/docker/docker/api/types"
 	"github.com/docker/docker/api/types/swarm"
@@ -51,4 +52,26 @@ func (m *SecretManager) CreateSecret(ctx context.Context, name string, data []by
 
 func (m *SecretManager) RemoveSecret(ctx context.Context, id string) error {
 	return m.docker.SecretRemove(ctx, id)
+}
+
+func extractSecretRefs(refs []*swarm.SecretReference) []api.SecretRef {
+	result := make([]api.SecretRef, 0, len(refs))
+	for _, ref := range refs {
+		if ref == nil {
+			continue
+		}
+		target := ref.SecretName
+		if ref.File != nil && ref.File.Name != "" {
+			target = ref.File.Name
+		}
+		if target != "" && !strings.HasPrefix(target, "/") {
+			target = "/run/secrets/" + target
+		}
+		result = append(result, api.SecretRef{
+			ID:     ref.SecretID,
+			Name:   ref.SecretName,
+			Target: target,
+		})
+	}
+	return result
 }

@@ -217,6 +217,9 @@
         </template>
       </section>
 
+      <!-- Secrets (6 cols) -->
+      <SecretsCard class="col-6" :secrets="container.secrets" />
+
       <!-- Environment (6 cols) -->
       <section class="surface-card col-6" aria-labelledby="cont-env-title">
         <div class="card-header">
@@ -236,8 +239,8 @@
         </div>
       </section>
 
-      <!-- Labels (12 cols) -->
-      <section class="surface-card col-12" aria-labelledby="cont-labels-title">
+      <!-- Labels (6 cols) -->
+      <section class="surface-card col-6" aria-labelledby="cont-labels-title">
         <div class="card-header">
           <span id="cont-labels-title" class="card-title">Labels</span>
           <span class="count-pill">{{ Object.keys(container.labels || {}).length }}</span>
@@ -410,6 +413,7 @@ import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Loader from '../../components/Loader.vue';
 import AppModal from '../../components/AppModal.vue';
+import SecretsCard from '../../components/SecretsCard.vue';
 import { useTheme } from '../../theme';
 import { splitImageReference } from '../../utils/image';
 import { Terminal } from '@xterm/xterm';

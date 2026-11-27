@@ -75,7 +75,7 @@ Clicking a container opens a three-tab workspace (**Overview**, **Logs**, **Term
 #### 1. Overview Tab
 - **Configuration**: Owning **Service**, **Stack**, **Node**, **Created At**, and split **Image** / **SHA** fields.
 - **Networking**: Attached Docker networks and exposed host/container ports (`public:private/protocol`).
-- **Mounts**: Table of volume and bind mounts (`Source`, `Destination`, `Type`, plus `RW`/`RO` on mobile).
+- **Mounts & Secrets**: Side-by-side cards listing volume/bind mounts (`Source`, `Destination`, `Type`, plus `RW`/`RO` on mobile) and attached Swarm secrets (`Name`, container `Target` mount path, and `Secret ID`).
 - **Environment & Labels**: Aligned key/value tables of runtime variables and container labels.
 
 #### 2. Logs Tab
