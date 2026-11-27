@@ -419,10 +419,9 @@ import { splitImageReference } from '../../utils/image';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { AnsiUp } from 'ansi_up';
+import { createLogFormatter } from '../../utils/ansi';
 
-const ansi = new AnsiUp();
-ansi.use_classes = true;
+const logFormatter = createLogFormatter();
 
 interface Port {
   ip: string;
@@ -526,6 +525,7 @@ const startLogStream = () => {
   if (!id || !node) return;
 
   stopLogStream();
+  logFormatter.reset();
   loadingLogs.value = true;
   logs.value = [];
 
@@ -541,24 +541,11 @@ const startLogStream = () => {
   };
 
   socket.onmessage = (event) => {
-    const lines = event.data.split('\n');
+    const lines = String(event.data).split('\n');
     lines.forEach((line: string) => {
-      if (line.trim()) {
-        const tsMatch = line.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z)\s(.*)$/);
-        if (tsMatch) {
-          logs.value.push({
-            timestamp: tsMatch[1],
-            content: tsMatch[2],
-            htmlContent: ansi.ansi_to_html(tsMatch[2]),
-          });
-        } else {
-          logs.value.push({
-            timestamp: '',
-            content: line,
-            htmlContent: ansi.ansi_to_html(line),
-          });
-        }
-
+      const formatted = logFormatter.processLine(line);
+      if (formatted) {
+        logs.value.push(formatted);
         if (logs.value.length > 1000) {
           logs.value.shift();
         }

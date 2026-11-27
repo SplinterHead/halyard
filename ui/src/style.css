@@ -196,7 +196,8 @@
 }
 
 /* ANSI Classes for Container Log Formatting */
-.ansi-black-fg, .ansi-bright-black-fg { color: var(--ansi-black); }
+.ansi-black-fg { color: var(--ansi-black); }
+.ansi-bright-black-fg { color: color-mix(in srgb, var(--ansi-black) 55%, var(--text-2)); }
 .ansi-red-fg, .ansi-bright-red-fg { color: var(--ansi-red); }
 .ansi-green-fg, .ansi-bright-green-fg { color: var(--ansi-green); }
 .ansi-yellow-fg, .ansi-bright-yellow-fg { color: var(--ansi-yellow); }
@@ -204,6 +205,15 @@
 .ansi-magenta-fg, .ansi-bright-magenta-fg { color: var(--ansi-magenta); }
 .ansi-cyan-fg, .ansi-bright-cyan-fg { color: var(--ansi-cyan); }
 .ansi-white-fg, .ansi-bright-white-fg { color: var(--ansi-white); }
+
+.ansi-black-bg, .ansi-bright-black-bg { background-color: var(--ansi-black); }
+.ansi-red-bg, .ansi-bright-red-bg { background-color: var(--ansi-red); }
+.ansi-green-bg, .ansi-bright-green-bg { background-color: var(--ansi-green); }
+.ansi-yellow-bg, .ansi-bright-yellow-bg { background-color: var(--ansi-yellow); }
+.ansi-blue-bg, .ansi-bright-blue-bg { background-color: var(--ansi-blue); }
+.ansi-magenta-bg, .ansi-bright-magenta-bg { background-color: var(--ansi-magenta); }
+.ansi-cyan-bg, .ansi-bright-cyan-bg { background-color: var(--ansi-cyan); }
+.ansi-white-bg, .ansi-bright-white-bg { background-color: var(--ansi-white); }
 
 /* ==========================================================================
    BASE TYPOGRAPHY & RESET
