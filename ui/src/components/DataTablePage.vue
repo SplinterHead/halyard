@@ -150,14 +150,3 @@ const filteredItems = computed(() => {
   return list;
 });
 </script>
-
-<style scoped>
-.spin-icon {
-  animation: spin 0.9s linear infinite;
-}
-
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-</style>

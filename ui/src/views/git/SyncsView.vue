@@ -10,7 +10,7 @@
     empty-description="Create a Git sync to automate the deployment and periodic reconciliation of your Swarm stacks."
     search-placeholder="Search syncs..."
     :sort-by="[{ key: 'stack_name', order: 'asc' }]"
-    @refresh="fetchSyncs"
+    @refresh="() => fetchSyncs()"
   >
     <template #actions>
       <button type="button" class="btn btn-primary" @click="openAddDialog">
@@ -228,12 +228,12 @@
         <button
           type="button"
           class="btn btn-icon btn-sm"
-          title="Force Sync Now"
+          :title="isSyncing(item) ? 'Syncing...' : 'Force Sync Now'"
           aria-label="Force Sync Now"
-          :disabled="syncingId === item.id"
+          :disabled="isSyncing(item)"
           @click="forceSync(item)"
         >
-          <v-icon size="15">mdi-sync</v-icon>
+          <v-icon size="15" :class="{ 'spin-icon-ccw': isSyncing(item) }">mdi-sync</v-icon>
         </button>
         <button
           type="button"
@@ -271,12 +271,12 @@
             <button
               type="button"
               class="btn btn-icon btn-sm"
-              title="Force Sync Now"
+              :title="isSyncing(item) ? 'Syncing...' : 'Force Sync Now'"
               aria-label="Force Sync Now"
-              :disabled="syncingId === item.id"
+              :disabled="isSyncing(item)"
               @click="forceSync(item)"
             >
-              <v-icon size="14">mdi-sync</v-icon>
+              <v-icon size="14" :class="{ 'spin-icon-ccw': isSyncing(item) }">mdi-sync</v-icon>
             </button>
             <button
               type="button"
@@ -310,7 +310,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import DataTablePage from '../../components/DataTablePage.vue';
 import AppModal from '../../components/AppModal.vue';
 import Loader from '../../components/Loader.vue';
@@ -347,7 +347,13 @@ const dialog = ref(false);
 const deleteDialog = ref(false);
 const saving = ref(false);
 const deleting = ref(false);
-const syncingId = ref<string | null>(null);
+const syncingIds = ref<Record<string, boolean>>({});
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
+let unmounted = false;
+
+const isSyncing = (sync: GitSync) => {
+  return Boolean((sync.id && syncingIds.value[sync.id]) || sync.last_status === 'Syncing');
+};
 const isEdit = ref(false);
 const error = ref('');
 const syncToDelete = ref<GitSync | null>(null);
@@ -425,8 +431,18 @@ const fetchBranches = async (repoId: string) => {
   }
 };
 
-const fetchSyncs = async () => {
-  loading.value = true;
+const scheduleSyncPoll = () => {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = null;
+  }
+  if (!unmounted && syncs.value.some((s) => s.last_status === 'Syncing')) {
+    pollTimer = setTimeout(() => fetchSyncs(true), 2500);
+  }
+};
+
+const fetchSyncs = async (silent = false) => {
+  if (!silent) loading.value = true;
   try {
     const response = await fetch('/api/syncs');
     if (response.ok) {
@@ -436,7 +452,8 @@ const fetchSyncs = async () => {
   } catch (err) {
     console.error('Failed to fetch syncs:', err);
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
+    scheduleSyncPoll();
   }
 };
 
@@ -485,17 +502,18 @@ const getRepoName = (id: string) => {
 
 const forceSync = async (sync: GitSync) => {
   if (!sync.id) return;
-  syncingId.value = sync.id;
+  const id = sync.id;
+  syncingIds.value[id] = true;
   try {
-    const response = await fetch(`/api/syncs/${sync.id}/sync`, { method: 'POST' });
+    const response = await fetch(`/api/syncs/${id}/sync`, { method: 'POST' });
     if (!response.ok) {
       alert('Failed to trigger sync: ' + (await response.text()));
     }
-    await fetchSyncs();
+    await fetchSyncs(true);
   } catch (err) {
     console.error('Failed to force sync:', err);
   } finally {
-    syncingId.value = null;
+    delete syncingIds.value[id];
   }
 };
 
@@ -617,5 +635,9 @@ const goUp = async () => {
 
 const isYamlFile = (name: string) => name.endsWith('.yml') || name.endsWith('.yaml');
 
-onMounted(fetchSyncs);
+onMounted(() => fetchSyncs());
+onUnmounted(() => {
+  unmounted = true;
+  if (pollTimer) clearTimeout(pollTimer);
+});
 </script>

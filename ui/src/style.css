@@ -1525,3 +1525,16 @@ dialog.modal[open] {
   white-space: nowrap;
   border: 0;
 }
+
+.spin-icon {
+  animation: halyard-spin 0.9s linear infinite;
+}
+
+.spin-icon-ccw {
+  animation: halyard-spin 0.9s linear infinite reverse;
+}
+
+@keyframes halyard-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
