@@ -23,10 +23,12 @@ You can also toggle between dark and light themes directly from the top-right us
 - **Sync Interval (`1`–`60` minutes)**: Polling interval for remote repositories when **Auto Sync** is enabled on a stack.
 
 ### 3. Image Update Polling (`ImagePoller`)
-Halyard can automatically monitor upstream container registries for tag updates, pull new revisions to relevant Swarm nodes, and trigger zero-downtime rolling updates:
+Halyard can automatically monitor upstream container registries for tag updates on **in-use** images (active Swarm services and running standalone containers), pull new revisions to relevant Swarm nodes, and trigger zero-downtime rolling updates:
 
-- **Check Interval (`0`–`72` hours)**: How often Halyard scans unique `(image, platform)` pairs across all Swarm nodes. Set to `0` to disable background polling while retaining manual checks.
-- **Update Stacks** *(Toggle switch)*: When enabled (`Auto-Restart Enabled`), services backed by updated images are automatically restarted via native Docker Swarm rolling `ServiceUpdate` (clearing stale digest pins and respecting service update configs).
+- **Check Interval (`0`–`72` hours)**: How often Halyard scans unique in-use `(image, platform)` pairs across Swarm nodes. Set to `0` to disable background polling while retaining manual checks.
+- **Update Stacks** *(Toggle switch)*: When enabled (`Auto-Restart Enabled`), active services backed by updated images are automatically restarted via native Docker Swarm rolling `ServiceUpdate` (clearing stale digest pins and respecting service update configs).
+- **Check on Startup** *(Toggle switch, default `Disabled`)*: When disabled, Halyard waits for a full configured interval after Manager startup before running a scheduled poll, preventing restart loops.
+- **Exclude Halyard from Auto-Updates** *(Toggle switch, default `Excluded`)*: Skips Halyard Manager and Agent services and images during scheduled polls and automatic restarts. Can also be enforced from the stack compose file via `HALYARD_EXCLUDE_SELF_UPDATES=true`.
 - **Check Now**: Immediately launches a cluster-wide image update poll and displays scanned images, updated image counts, and restarted services.
 
 > Remember to click **Save Changes** in the page header after modifying GitOps Reconciliation or Image Update Polling settings.

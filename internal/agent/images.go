@@ -60,13 +60,45 @@ type imageKey struct {
 	tag  string
 }
 
+func cleanImageRepo(repo string) string {
+	repo = strings.TrimPrefix(repo, "docker.io/library/")
+	repo = strings.TrimPrefix(repo, "docker.io/")
+	repo = strings.TrimPrefix(repo, "library/")
+	return repo
+}
+
 func buildImageInfos(list []image.Summary, containers []types.Container, arch string) []api.ImageInfo {
 	inUseMap := make(map[string]bool)
 	containerImageMap := make(map[string]string)
+	runningContainerImageSet := make(map[string]bool)
+	runningRefMap := make(map[imageKey]bool)
+	runningAnyTagByID := make(map[string]bool)
+
 	for _, c := range containers {
 		inUseMap[c.ImageID] = true
+		isRunning := strings.EqualFold(c.State, "running")
+
 		if c.Image != "" {
-			containerImageMap[c.ImageID] = c.Image
+			// Prefer a running container's image reference over an exited one.
+			if isRunning || !runningContainerImageSet[c.ImageID] {
+				containerImageMap[c.ImageID] = c.Image
+				if isRunning {
+					runningContainerImageSet[c.ImageID] = true
+				}
+			}
+		}
+
+		if isRunning {
+			if c.Image == "" || strings.HasPrefix(c.Image, "sha256:") {
+				runningAnyTagByID[c.ImageID] = true
+			} else {
+				cRepo, cTag := parseRepoTag(c.Image)
+				runningRefMap[imageKey{
+					id:   c.ImageID,
+					repo: cleanImageRepo(cRepo),
+					tag:  cTag,
+				}] = true
+			}
 		}
 	}
 
@@ -110,6 +142,7 @@ func buildImageInfos(list []image.Summary, containers []types.Container, arch st
 				Size:         img.Size,
 				Architecture: arch,
 				InUse:        inUse,
+				Running:      runningAnyTagByID[img.ID],
 				CreatedAt:    time.Unix(img.Created, 0),
 			})
 			continue
@@ -122,6 +155,12 @@ func buildImageInfos(list []image.Summary, containers []types.Container, arch st
 				repo, tag = parseRepoTag(containerImageMap[img.ID])
 			}
 
+			isRunning := runningAnyTagByID[img.ID] || runningRefMap[imageKey{
+				id:   img.ID,
+				repo: cleanImageRepo(repo),
+				tag:  tag,
+			}]
+
 			appendUnique(api.ImageInfo{
 				ID:           img.ID,
 				Repository:   repo,
@@ -129,6 +168,7 @@ func buildImageInfos(list []image.Summary, containers []types.Container, arch st
 				Size:         img.Size,
 				Architecture: arch,
 				InUse:        inUse,
+				Running:      isRunning,
 				CreatedAt:    time.Unix(img.Created, 0),
 			})
 		}

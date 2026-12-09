@@ -32,6 +32,7 @@ services:
     image: halyard-manager:latest
     environment:
       HALYARD_AGENT_TOKEN: ${HALYARD_AGENT_TOKEN:-default-internal-token-change-me}
+      HALYARD_EXCLUDE_SELF_UPDATES: ${HALYARD_EXCLUDE_SELF_UPDATES:-true}
     networks:
       - halyard
     ports:
@@ -79,6 +80,7 @@ docker stack deploy -c deploy/docker-stack.yml halyard
 | Variable | Component | Purpose | Default |
 | --- | --- | --- | --- |
 | `HALYARD_AGENT_TOKEN` | Manager & Agent | Shared secret authenticating Manager → Agent and heartbeat requests | *Required in production* |
+| `HALYARD_EXCLUDE_SELF_UPDATES` | Manager | When `true`, enforces excluding Halyard Manager and Agent services/images from automatic image updates; set to `false` or unset to control from Settings | `true` in compose |
 | `MANAGER_URL` | Agent | URL used by Agents to send 15s heartbeats | `http://manager:8080` |
 | `NODE_HOSTNAME` | Agent | Overrides detected Swarm host name reported to the Manager | Docker `Info.Name` |
 | `HOST_PROC` / `HOST_SYS` / `HOST_ETC` | Agent | Read-only host mount paths for CPU, memory, and uptime collection | Host paths via `/host/*` |

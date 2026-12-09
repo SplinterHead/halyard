@@ -3,6 +3,7 @@ services:
     image: halyard-manager:latest
     environment:
       HALYARD_AGENT_TOKEN: ${HALYARD_AGENT_TOKEN:-default-internal-token-change-me}
+      HALYARD_EXCLUDE_SELF_UPDATES: ${HALYARD_EXCLUDE_SELF_UPDATES:-true}
     networks:
       - halyard
     ports:

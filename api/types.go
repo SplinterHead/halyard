@@ -195,10 +195,13 @@ type GitSync struct {
 
 // Settings represents application-wide configuration
 type Settings struct {
-	GitSyncInterval     int  `json:"git_sync_interval"`     // In minutes
-	GitSyncConcurrency  int  `json:"git_sync_concurrency"`
-	ImageUpdateInterval int  `json:"image_update_interval"` // In hours (0 = disabled)
-	UpdateStacks        bool `json:"update_stacks"`         // Automatically restart services that have new images
+	GitSyncInterval                 int  `json:"git_sync_interval"`                           // In minutes
+	GitSyncConcurrency              int  `json:"git_sync_concurrency"`
+	ImageUpdateInterval             int  `json:"image_update_interval"`                       // In hours (0 = disabled)
+	ImageUpdateOnStartup            bool `json:"image_update_on_startup"`                     // Run an image update poll shortly after startup
+	UpdateStacks                    bool `json:"update_stacks"`                               // Automatically restart services that have new images
+	ExcludeHalyardUpdates           bool `json:"exclude_halyard_updates"`                     // Exclude Halyard's own services/images from auto-updates
+	ExcludeHalyardUpdatesEnvManaged bool `json:"exclude_halyard_updates_env_managed,omitempty"` // True when enforced via HALYARD_EXCLUDE_SELF_UPDATES env var
 }
 
 // ImagePollResult holds the execution outcome of an image update poll
@@ -309,6 +312,7 @@ type ImageInfo struct {
 	Size         int64     `json:"size"`
 	Architecture string    `json:"architecture"`
 	InUse        bool      `json:"in_use"`
+	Running      bool      `json:"running"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 
@@ -331,9 +335,12 @@ type NodeUpdateRequest struct {
 
 // DockerHubRateLimit represents Docker Hub pull rate limit headers
 type DockerHubRateLimit struct {
-	Limit     int `json:"limit"`
-	Remaining int `json:"remaining"`
-	Reset     int `json:"reset"`
+	Limit          int        `json:"limit"`
+	Remaining      int        `json:"remaining"`
+	Reset          int        `json:"reset"`
+	WindowSeconds  int        `json:"window_seconds"`
+	Source         string     `json:"source,omitempty"`
+	EstimatedReset *time.Time `json:"estimated_reset,omitempty"`
 }
 
 // User represents the system user

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,6 +71,140 @@ func (m *RegistryManager) DeleteRegistry(id string) error {
 	return err
 }
 
+type dockerHubQuotaState struct {
+	lastRemaining int
+	dropTimes     []time.Time
+}
+
+type dockerHubWindowTracker struct {
+	mu     sync.Mutex
+	states map[string]*dockerHubQuotaState
+}
+
+var defaultRateLimitTracker = &dockerHubWindowTracker{
+	states: make(map[string]*dockerHubQuotaState),
+}
+
+// observe updates rolling-window quota history for a Docker Hub rate-limit source
+// and returns an estimated recovery timestamp when quota is below the limit.
+func (t *dockerHubWindowTracker) observe(source string, limit, remaining, windowSeconds int, now time.Time) *time.Time {
+	if windowSeconds <= 0 || limit <= 0 {
+		return nil
+	}
+	if source == "" {
+		source = "default"
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if remaining >= limit {
+		delete(t.states, source)
+		return nil
+	}
+
+	st, ok := t.states[source]
+	if !ok {
+		st = &dockerHubQuotaState{
+			lastRemaining: limit,
+			dropTimes:     []time.Time{now},
+		}
+		t.states[source] = st
+	}
+
+	window := time.Duration(windowSeconds) * time.Second
+	cutoff := now.Add(-window)
+	pruned := st.dropTimes[:0]
+	for _, ts := range st.dropTimes {
+		if ts.After(cutoff) {
+			pruned = append(pruned, ts)
+		}
+	}
+	st.dropTimes = pruned
+
+	if remaining < st.lastRemaining {
+		st.dropTimes = append(st.dropTimes, now)
+	}
+	st.lastRemaining = remaining
+
+	if len(st.dropTimes) == 0 {
+		st.dropTimes = append(st.dropTimes, now)
+	}
+
+	est := st.dropTimes[0].Add(window)
+	if est.Before(now) {
+		est = now
+	}
+	return &est
+}
+
+// parseRateLimitHeader parses headers like "100;w=3600" into (value, windowSeconds).
+func parseRateLimitHeader(h string) (value int, windowSeconds int) {
+	parts := strings.Split(h, ";")
+	if len(parts) == 0 {
+		return 0, 0
+	}
+	value, _ = strconv.Atoi(strings.TrimSpace(parts[0]))
+	for _, p := range parts[1:] {
+		p = strings.TrimSpace(p)
+		if strings.HasPrefix(strings.ToLower(p), "w=") {
+			if w, err := strconv.Atoi(strings.TrimSpace(p[2:])); err == nil && w > 0 {
+				windowSeconds = w
+			}
+		}
+	}
+	return value, windowSeconds
+}
+
+func parseDockerHubRateLimitHeaders(headers http.Header, now time.Time, tracker *dockerHubWindowTracker) (*api.DockerHubRateLimit, error) {
+	limitVal := headers.Get("RateLimit-Limit")
+	if limitVal == "" {
+		limitVal = headers.Get("X-RateLimit-Limit")
+	}
+	remVal := headers.Get("RateLimit-Remaining")
+	if remVal == "" {
+		remVal = headers.Get("X-RateLimit-Remaining")
+	}
+	resetVal := headers.Get("RateLimit-Reset")
+	if resetVal == "" {
+		resetVal = headers.Get("Retry-After")
+	}
+	source := strings.TrimSpace(headers.Get("Docker-RateLimit-Source"))
+
+	if limitVal == "" || remVal == "" {
+		return nil, fmt.Errorf("rate limit headers missing")
+	}
+
+	limit, limitWindow := parseRateLimitHeader(limitVal)
+	remaining, remWindow := parseRateLimitHeader(remVal)
+	windowSeconds := remWindow
+	if windowSeconds == 0 {
+		windowSeconds = limitWindow
+	}
+
+	reset := 0
+	if resetVal != "" {
+		reset, _ = strconv.Atoi(strings.TrimSpace(resetVal))
+	}
+
+	var estimatedReset *time.Time
+	if reset > 0 {
+		est := now.Add(time.Duration(reset) * time.Second)
+		estimatedReset = &est
+	} else if tracker != nil && windowSeconds > 0 {
+		estimatedReset = tracker.observe(source, limit, remaining, windowSeconds, now)
+	}
+
+	return &api.DockerHubRateLimit{
+		Limit:          limit,
+		Remaining:      remaining,
+		Reset:          reset,
+		WindowSeconds:  windowSeconds,
+		Source:         source,
+		EstimatedReset: estimatedReset,
+	}, nil
+}
+
 // FetchDockerHubRateLimit queries Docker Hub for the current pull limits and remaining quota
 func FetchDockerHubRateLimit(ctx context.Context, username, password string) (*api.DockerHubRateLimit, error) {
 	client := &http.Client{Timeout: 10 * time.Second}
@@ -116,32 +251,7 @@ func FetchDockerHubRateLimit(ctx context.Context, username, password string) (*a
 	}
 	defer resp.Body.Close()
 
-	limitVal := resp.Header.Get("RateLimit-Limit")
-	remVal := resp.Header.Get("RateLimit-Remaining")
-	resetVal := resp.Header.Get("RateLimit-Reset")
-
-	if limitVal == "" || remVal == "" {
-		return nil, fmt.Errorf("rate limit headers missing")
-	}
-
-	parseHeader := func(h string) int {
-		parts := strings.Split(h, ";")
-		val, _ := strconv.Atoi(parts[0])
-		return val
-	}
-
-	limit := parseHeader(limitVal)
-	remaining := parseHeader(remVal)
-	reset := 0
-	if resetVal != "" {
-		reset, _ = strconv.Atoi(resetVal)
-	}
-
-	return &api.DockerHubRateLimit{
-		Limit:     limit,
-		Remaining: remaining,
-		Reset:     reset,
-	}, nil
+	return parseDockerHubRateLimitHeaders(resp.Header, time.Now(), defaultRateLimitTracker)
 }
 
 // GetEncodedRegistryAuth returns base64 url-encoded credentials matching the given repository

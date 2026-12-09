@@ -140,10 +140,60 @@
               </span>
             </strong>
             <span class="text-2" style="font-size: 12px;">
-              Automatically trigger rolling service updates when newer images are pulled to nodes.
+              Automatically trigger rolling service updates when newer in-use images are pulled to nodes.
             </span>
           </span>
           <input v-model="settings.update_stacks" type="checkbox" role="switch" class="toggle-switch" />
+        </label>
+
+        <label class="nested-box flex-between" style="cursor: pointer;">
+          <span>
+            <strong class="fw-500 text-1" style="display: block;">
+              Check on Startup
+              <span class="status-badge" style="margin-inline-start: 6px;">
+                {{ settings.image_update_on_startup ? 'Enabled' : 'Disabled' }}
+              </span>
+            </strong>
+            <span class="text-2" style="font-size: 12px;">
+              Run an image update poll shortly after Halyard Manager starts. Keep disabled to wait for the configured interval and avoid restart loops.
+            </span>
+          </span>
+          <input v-model="settings.image_update_on_startup" type="checkbox" role="switch" class="toggle-switch" />
+        </label>
+
+        <label
+          class="nested-box flex-between"
+          :style="{ cursor: settings.exclude_halyard_updates_env_managed ? 'not-allowed' : 'pointer' }"
+        >
+          <span>
+            <strong class="fw-500 text-1" style="display: block;">
+              Exclude Halyard from Auto-Updates
+              <span class="status-badge" style="margin-inline-start: 6px;">
+                {{
+                  settings.exclude_halyard_updates_env_managed
+                    ? 'Enforced via Env'
+                    : settings.exclude_halyard_updates
+                      ? 'Excluded'
+                      : 'Included'
+                }}
+              </span>
+            </strong>
+            <span class="text-2" style="font-size: 12px;">
+              <template v-if="settings.exclude_halyard_updates_env_managed">
+                Enforced by <code>HALYARD_EXCLUDE_SELF_UPDATES=true</code>. Set it to <code>false</code> or remove it from your stack compose file to manage this toggle here.
+              </template>
+              <template v-else>
+                Skip Halyard Manager and Agent services and images during scheduled polls and automatic rolling updates.
+              </template>
+            </span>
+          </span>
+          <input
+            v-model="settings.exclude_halyard_updates"
+            type="checkbox"
+            role="switch"
+            class="toggle-switch"
+            :disabled="settings.exclude_halyard_updates_env_managed"
+          />
         </label>
 
         <div
@@ -168,7 +218,10 @@ interface Settings {
   git_sync_concurrency: number;
   git_sync_interval: number;
   image_update_interval: number;
+  image_update_on_startup: boolean;
   update_stacks: boolean;
+  exclude_halyard_updates: boolean;
+  exclude_halyard_updates_env_managed?: boolean;
 }
 
 interface ImagePollResult {
@@ -187,7 +240,10 @@ const settings = ref<Settings>({
   git_sync_concurrency: 5,
   git_sync_interval: 5,
   image_update_interval: 0,
+  image_update_on_startup: false,
   update_stacks: false,
+  exclude_halyard_updates: true,
+  exclude_halyard_updates_env_managed: false,
 });
 
 const loading = ref(false);
@@ -198,18 +254,25 @@ const pollAlert = ref(false);
 const pollAlertType = ref<'success' | 'error' | 'info'>('info');
 const pollAlertMessage = ref('');
 
+const applySettingsResponse = (data: Partial<Settings>) => {
+  settings.value = {
+    git_sync_concurrency: data.git_sync_concurrency ?? 5,
+    git_sync_interval: data.git_sync_interval ?? 5,
+    image_update_interval: data.image_update_interval ?? 0,
+    image_update_on_startup: !!data.image_update_on_startup,
+    update_stacks: !!data.update_stacks,
+    exclude_halyard_updates: data.exclude_halyard_updates ?? true,
+    exclude_halyard_updates_env_managed: !!data.exclude_halyard_updates_env_managed,
+  };
+};
+
 const fetchSettings = async () => {
   loading.value = true;
   try {
     const response = await fetch('/api/settings');
     if (response.ok) {
       const data = await response.json();
-      settings.value = {
-        git_sync_concurrency: data.git_sync_concurrency ?? 5,
-        git_sync_interval: data.git_sync_interval ?? 5,
-        image_update_interval: data.image_update_interval ?? 0,
-        update_stacks: !!data.update_stacks,
-      };
+      applySettingsResponse(data);
     }
   } catch (error) {
     console.error('Failed to fetch settings:', error);
@@ -228,6 +291,14 @@ const saveSettings = async () => {
       body: JSON.stringify(settings.value),
     });
     if (response.ok) {
+      const text = await response.text();
+      if (text) {
+        try {
+          applySettingsResponse(JSON.parse(text));
+        } catch {
+          // Ignore non-JSON response
+        }
+      }
       saveSuccess.value = true;
       setTimeout(() => { saveSuccess.value = false; }, 3000);
     }

@@ -1138,6 +1138,7 @@ func main() {
 
 	http.HandleFunc("/api/settings", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
 			json.NewEncoder(w).Encode(settingsMgr.GetSettings())
 			return
 		}
@@ -1148,7 +1149,8 @@ func main() {
 				return
 			}
 			settingsMgr.UpdateSettings(s)
-			w.WriteHeader(http.StatusOK)
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(settingsMgr.GetSettings())
 			return
 		}
 	})

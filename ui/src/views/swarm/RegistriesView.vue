@@ -22,13 +22,30 @@
         <span class="mono text-1">
           {{ dockerHubLimit.remaining }} / {{ dockerHubLimit.limit }} pulls remaining
         </span>
-        <span v-if="dockerHubLimit.reset" class="text-2" style="font-size: 12px;">
-          (Resets in {{ formatResetTime(dockerHubLimit.reset) }})
+        <span
+          v-if="rateLimitWindowText"
+          class="text-2"
+          style="font-size: 12px;"
+          :title="dockerHubLimit.source ? `Metered source: ${dockerHubLimit.source}` : undefined"
+        >
+          ({{ rateLimitWindowText }})
         </span>
       </div>
-      <button type="button" class="btn btn-primary btn-sm" @click="addDockerHubPreset">
-        Authenticate Docker Hub
-      </button>
+      <div class="flex-row" style="gap: 8px;">
+        <button
+          type="button"
+          class="btn btn-icon btn-sm"
+          :disabled="fetchingLimit"
+          aria-label="Refresh rate limit"
+          title="Refresh rate limit"
+          @click="fetchDockerHubLimit"
+        >
+          <v-icon size="14">mdi-refresh</v-icon>
+        </button>
+        <button type="button" class="btn btn-primary btn-sm" @click="addDockerHubPreset">
+          Authenticate Docker Hub
+        </button>
+      </div>
     </div>
 
     <!-- Empty State -->
@@ -91,12 +108,16 @@
               <div
                 class="telemetry-fill"
                 :class="getLimitTelemetryClass"
-                :style="{ width: `${Math.min(100, (dockerHubLimit.remaining / dockerHubLimit.limit) * 100)}%` }"
+                :style="{ width: `${dockerHubLimit.limit > 0 ? Math.min(100, (dockerHubLimit.remaining / dockerHubLimit.limit) * 100) : 0}%` }"
               ></div>
             </div>
-            <div class="flex-between" style="font-size: 11.5px;">
-              <span v-if="dockerHubLimit.reset" class="text-3">
-                Reset in {{ formatResetTime(dockerHubLimit.reset) }}
+            <div class="flex-between" style="font-size: 11.5px; gap: 8px;">
+              <span
+                v-if="rateLimitWindowText"
+                class="text-3"
+                :title="dockerHubLimit.source ? `Metered source: ${dockerHubLimit.source}` : undefined"
+              >
+                {{ rateLimitWindowText }}
               </span>
               <span v-else></span>
               <button
@@ -104,6 +125,7 @@
                 class="btn btn-icon btn-sm"
                 :disabled="fetchingLimit"
                 aria-label="Refresh rate limit"
+                title="Refresh rate limit"
                 @click="fetchDockerHubLimit"
               >
                 <v-icon size="14">mdi-refresh</v-icon>
@@ -225,6 +247,9 @@ interface DockerHubLimit {
   limit: number;
   remaining: number;
   reset: number;
+  window_seconds?: number;
+  source?: string;
+  estimated_reset?: string;
 }
 
 interface RegistryPreset {
@@ -278,7 +303,7 @@ const isDockerHub = (reg: Registry) => {
 const hasDockerHubCredential = computed(() => registries.value.some((r) => isDockerHub(r)));
 
 const formatResetTime = (seconds: number) => {
-  if (!seconds) return '0s';
+  if (!seconds || seconds <= 0) return '0s';
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m`;
@@ -287,8 +312,34 @@ const formatResetTime = (seconds: number) => {
   return remainingMinutes === 0 ? `${hours}h` : `${hours}h ${remainingMinutes}m`;
 };
 
+const rateLimitWindowText = computed(() => {
+  const lim = dockerHubLimit.value;
+  if (!lim) return '';
+
+  if (lim.reset > 0) {
+    return `Resets in ${formatResetTime(lim.reset)}`;
+  }
+
+  const windowLabel = lim.window_seconds ? `${formatResetTime(lim.window_seconds)} rolling` : '';
+
+  if (lim.estimated_reset && lim.remaining < lim.limit) {
+    const secsLeft = Math.max(0, Math.round((new Date(lim.estimated_reset).getTime() - Date.now()) / 1000));
+    const etaLabel = secsLeft > 0 ? formatResetTime(secsLeft) : 'soon';
+    if (lim.remaining === 0) {
+      return windowLabel
+        ? `Depleted · recovers within ${etaLabel} (${windowLabel})`
+        : `Depleted · recovers within ${etaLabel}`;
+    }
+    return windowLabel
+      ? `${windowLabel} · refills ~${etaLabel}`
+      : `Refills ~${etaLabel}`;
+  }
+
+  return windowLabel ? `${windowLabel} window` : '';
+});
+
 const getLimitColorClass = computed(() => {
-  if (!dockerHubLimit.value) return 'text-2';
+  if (!dockerHubLimit.value || dockerHubLimit.value.limit <= 0) return 'text-2';
   const percent = (dockerHubLimit.value.remaining / dockerHubLimit.value.limit) * 100;
   if (percent > 50) return 'text-ok';
   if (percent > 20) return 'text-warn';
@@ -296,7 +347,7 @@ const getLimitColorClass = computed(() => {
 });
 
 const getLimitTelemetryClass = computed(() => {
-  if (!dockerHubLimit.value) return '';
+  if (!dockerHubLimit.value || dockerHubLimit.value.limit <= 0) return '';
   const percent = (dockerHubLimit.value.remaining / dockerHubLimit.value.limit) * 100;
   if (percent <= 20) return 'is-err';
   if (percent <= 50) return 'is-warn';

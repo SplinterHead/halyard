@@ -9,8 +9,12 @@ RUN npm run build
 # Stage 2: Build Backend
 FROM golang:1.26-alpine AS backend-builder
 WORKDIR /app
-COPY . .
-RUN go mod tidy && CGO_ENABLED=0 GOOS=linux go build -o manager ./cmd/manager/main.go
+COPY go.mod go.sum ./
+RUN go mod download
+COPY api/ ./api/
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+RUN CGO_ENABLED=0 GOOS=linux go build -o manager ./cmd/manager/main.go
 
 # Stage 3: Final Image
 FROM alpine:latest
